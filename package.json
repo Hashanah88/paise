@@ -1,0 +1,17 @@
+{
+  "name": "paisa",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A calm expense tracker, with an optional zero-dependency Node + SQLite sync server.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node scripts/api-test.js && node scripts/smoke.js && node scripts/smoke-app.js",
+    "test:cloud": "node scripts/cloud-check.js",
+    "shots": "node scripts/shoot.js",
+    "backup": "node scripts/backup.js"
+  }
+}

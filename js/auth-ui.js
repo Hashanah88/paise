@@ -1,0 +1,311 @@
+/* ==========================================================================
+   Paisa — account gateway
+   Decides at boot whether the app runs against the server (signed in) or
+   purely on this device. Never blocks the local-only experience.
+   ========================================================================== */
+
+const AuthGate = (() => {
+  let root = null;
+  let mode = "local";
+  let resolveReady = null;
+  let currentUser = null;
+  let serverAvailable = null;
+
+  const el = (tag, className, html) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (html != null) node.innerHTML = html;
+    return node;
+  };
+
+  const escapeHTML = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  /* ---------- markup ---------- */
+
+  function render(tab = "signin") {
+    if (!root) return;
+    const isSignup = tab === "signup";
+
+    root.innerHTML = `
+      <div class="gate-card">
+        <div class="gate-brand">
+          <span class="brand-mark">P</span>
+          <div>
+            <div class="gate-name">Paisa</div>
+            <div class="gate-tag">Spend with intention</div>
+          </div>
+        </div>
+
+        <h1 class="gate-title">${isSignup ? "Create your account" : "Welcome back"}</h1>
+        <p class="gate-sub">${
+          isSignup
+            ? "Your accounts and statements sync across your devices."
+            : "Sign in to pick up where you left off on any device."
+        }</p>
+
+        <div class="gate-tabs" role="tablist">
+          <button type="button" class="gate-tab ${isSignup ? "" : "on"}" data-gate-tab="signin" role="tab" aria-selected="${!isSignup}">Sign in</button>
+          <button type="button" class="gate-tab ${isSignup ? "on" : ""}" data-gate-tab="signup" role="tab" aria-selected="${isSignup}">Create account</button>
+        </div>
+
+        <form class="gate-form" data-gate-form novalidate>
+          ${
+            isSignup
+              ? `<div class="gate-field"><label for="gateName">Name</label>
+                   <input id="gateName" name="name" type="text" autocomplete="name" maxlength="80" placeholder="What should we call you?" />
+                 </div>`
+              : ""
+          }
+          <div class="gate-field"><label for="gateEmail">Email</label>
+            <input id="gateEmail" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com" />
+          </div>
+          <div class="gate-field"><label for="gatePassword">Password</label>
+            <div class="pw-field">
+              <input id="gatePassword" name="password" type="password" autocomplete="${
+                isSignup ? "new-password" : "current-password"
+              }" required minlength="8" placeholder="${isSignup ? "At least 8 characters" : "Your password"}" />
+              ${UI.passwordToggle()}
+            </div>
+          </div>
+
+          <p class="gate-error" data-gate-error role="alert" hidden></p>
+
+          <button class="btn btn-primary gate-submit" type="submit">${isSignup ? "Create account" : "Sign in"}</button>
+        </form>
+
+        <div class="gate-divider"><span>or</span></div>
+
+        <button class="btn gate-local" type="button" data-gate-local>Continue on this device</button>
+        <p class="gate-note">Local mode keeps everything in this browser. You can sign in later and bring your data with you.</p>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-gate-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => render(btn.getAttribute("data-gate-tab")));
+    });
+
+    root.querySelector("[data-gate-local]").addEventListener("click", () => {
+      mode = "local";
+      hide();
+      finish("local");
+    });
+
+    const form = root.querySelector("[data-gate-form]");
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();      submit(form, isSignup);
+    });
+
+    const first = root.querySelector("input[name=email]");
+    if (first) setTimeout(() => first.focus(), 60);
+  }
+
+  function showError(message) {
+    const box = root && root.querySelector("[data-gate-error]");
+    if (!box) return;
+    box.textContent = message;
+    box.hidden = !message;
+  }
+
+  async function submit(form, isSignup) {
+    const submitBtn = form.querySelector(".gate-submit");
+    const fd = new FormData(form);
+    const email = String(fd.get("email") || "").trim();
+    const password = String(fd.get("password") || "");
+    const name = String(fd.get("name") || "").trim();
+
+    if (!email || !password) return showError("Enter your email and password.");
+    if (isSignup && password.length < 8) return showError("Use at least 8 characters for your password.");
+
+    submitBtn.disabled = true;
+    const label = submitBtn.textContent;
+    submitBtn.textContent = isSignup ? "Creating…" : "Signing in…";
+    showError("");
+
+    try {
+      await Api.post(isSignup ? "api/auth/signup" : "api/auth/login", { email, password, name });
+      await enterCloud();
+    } catch (err) {
+      showError(err && err.message ? err.message : "Could not sign in. Try again.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = label;
+    }
+  }
+
+  /* ---------- entering cloud mode ---------- */
+
+  function applyServerTheme(state) {
+    const theme = state && state.theme;
+    if ((theme === "dark" || theme === "light") && Store.getTheme() !== theme) {
+      Store.setTheme(theme);
+    }
+  }
+
+  async function enterCloud() {
+    const me = await Api.get("api/auth/me");
+    currentUser = me.data.user;
+
+    const stateRes = await Api.get("api/state");
+    const server = stateRes.data;
+
+    // First sign-in: offer the local data that is already on this device.
+    const local = Store.state;
+    const serverEmpty = !server.accounts.length && !server.transactions.length;
+    const localHasData = local.accounts.length || local.transactions.length;
+
+    if (serverEmpty && localHasData) {
+      try {
+        const imported = await Api.post("api/import", { data: local });
+        Cloud.adopt(imported.data.state, imported.data.rev);
+      } catch (err) {
+        console.warn("Paisa: could not upload local data", err);
+        Cloud.adopt(server, server.rev);
+      }
+    } else {
+      Cloud.adopt(server, server.rev);
+    }
+
+    applyServerTheme(server);
+
+    mode = "cloud";
+    hide();
+    finish("cloud");
+  }
+
+  /* ---------- lifecycle ---------- */
+
+  function hide() {
+    if (!root) return;
+    root.hidden = true;
+    root.innerHTML = "";
+    document.body.classList.remove("gate-open");
+  }
+
+  function show() {
+    if (!root) root = document.getElementById("authGate");
+    if (!root) return;
+    root.hidden = false;
+    document.body.classList.add("gate-open");
+    if (!root.querySelector(".gate-card")) render("signin");
+  }
+
+  function finish(result) {
+    const fn = resolveReady;
+    resolveReady = null;
+    if (fn) fn(result);
+  }
+
+  /** Did this browser ever complete a cloud session? Cloud.stop clears the key. */
+  function hadCloudSession() {
+    try {
+      return !!localStorage.getItem("paisa.rev.v1");
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function bootOfflineCloud() {
+    // Edits queue locally and upload when the connection returns.
+    mode = "cloud";
+    hide();
+    finish("cloud");
+  }
+
+  /**
+   * Decide the mode. Resolves with "cloud" or "local" once the app should boot.
+   * Shows the gate and waits when a server exists but there is no session.
+   */
+  function start() {
+    root = document.getElementById("authGate");
+    if (!root) return Promise.resolve("local");
+
+    return new Promise((resolve) => {
+      resolveReady = resolve;
+
+      const proceed = async () => {
+        const reachable = await Api.available();
+        if (!reachable) {
+          // No server: either static hosting, or this device was signed in and
+          // is simply offline. Keep queueing in the second case.
+          if (hadCloudSession()) {
+            serverAvailable = true;
+            return bootOfflineCloud();
+          }
+          serverAvailable = false;
+          mode = "local";
+          hide();
+          finish("local");
+          return;
+        }
+
+        serverAvailable = true;
+
+        try {
+          const me = await Api.get("api/auth/me");
+          if (me.data.user) {
+            currentUser = me.data.user;
+            const stateRes = await Api.get("api/state");
+            Cloud.adopt(stateRes.data, stateRes.data.rev);
+            applyServerTheme(stateRes.data);
+            mode = "cloud";
+            hide();
+            finish("cloud");
+            return;
+          }
+        } catch (err) {
+          // A network failure with a stored session means we are offline, not
+          // signed out. 401 is the normal "no session" path.
+          if ((err && err.offline) || !(err && err.status)) {
+            if (hadCloudSession()) return bootOfflineCloud();
+            mode = "local";
+            hide();
+            finish("local");
+            return;
+          }
+        }
+
+        show();
+        render("signin");
+      };
+
+      proceed();
+    });
+  }
+
+  async function signOut() {
+    // Try once more to upload anything still queued before this device is
+    // cleared. Offline, the queue cannot survive anyway.
+    try {
+      if (Cloud.active) await Cloud.syncNow();
+    } catch (e) {
+      /* offline */
+    }
+    try {
+      await Api.post("api/auth/logout");
+    } catch (e) {
+      /* offline: still clear locally */
+    }
+    Cloud.stop();
+    currentUser = null;
+    mode = "local";
+    Store.reset({ keepTheme: true });
+    location.hash = "#/home";
+    location.reload();
+  }
+
+  return {
+    start,
+    signOut,
+    show,
+    get user() {
+      return currentUser;
+    },
+    get mode() {
+      return mode;
+    },
+    get serverAvailable() {
+      return serverAvailable;
+    },
+  };
+})();

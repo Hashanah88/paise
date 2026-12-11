@@ -1,0 +1,22 @@
+# Paisa — keep runtime data and build artefacts out of version control
+
+# Database and its WAL sidecars
+server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Backups
+backups/
+
+# Screenshots produced by the check scripts
+artifacts/
+
+# Environment overrides — never commit real secrets
+.env
+.env.local
+
+# OS / editor noise
+node_modules/
+.DS_Store
+Thumbs.db

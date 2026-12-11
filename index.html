@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Paisa — spend with intention</title>
+  <meta name="description" content="A calm, private money app: track every account, read your statements, and get simple coaching on when to spend and when to save." />
+  <meta name="theme-color" content="#f4f0e6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Paisa" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script>
+    try {
+      if (localStorage.getItem("paisa.theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation"></aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="wordmark-mobile" aria-hidden="true">
+            <span class="brand-dot"></span> Paisa
+          </span>
+          <h1 class="page-title" id="pageTitle">Home</h1>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-btn" data-action="theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">
+            <span data-icon="sun"></span>
+          </button>
+          <button class="btn btn-primary btn-sm desktop-add" data-action="tx-new">
+            <span data-icon="plus"></span> Add entry
+          </button>
+          <button class="icon-btn mobile-more" data-action="more-sheet" aria-label="More pages">
+            <span data-icon="grid"></span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1"></main>
+
+      <footer class="app-footer">
+        <p>Your data stays on this device. <button class="linklike" data-action="nav" data-view="settings">Back up anytime</button>.</p>
+      </footer>
+    </div>
+  </div>
+
+  <nav class="bottomnav" id="bottomnav" aria-label="Primary"></nav>
+
+  <div id="authGate" class="gate" hidden></div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/store.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/coach.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/views2.js"></script>
+  <script src="js/auth-ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
