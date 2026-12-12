@@ -70,7 +70,7 @@
     try {
       await Api.post("api/auth/password", { currentPassword: current, newPassword: next });
       close();
-      UI.toast("Password updated. Other devices were signed out.");
+      UI.toast("Password updated.");
     } catch (err) {
       show(err && err.message ? err.message : "Could not update your password. Try again.");
       btn.disabled = false;
