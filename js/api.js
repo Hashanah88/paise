@@ -40,7 +40,7 @@ const Api = (() => {
   const accountOut = r => ({id:r.id,name:r.name,type:r.type,institution:r.institution||"",last4:r.last4||"",opening:major(r.opening_minor),color:r.color||""});
   const categoryOut = r => ({id:r.id,name:r.name,group:r.group_name,icon:r.icon||"",weight:Number(r.weight)||0,budget:r.budget_minor==null?null:major(r.budget_minor)});
   const txOut = r => ({id:r.id,type:r.type,amount:major(r.amount_minor),accountId:r.account_id,toAccountId:r.to_account_id||null,categoryId:r.category_id||null,date:r.date,note:r.note||"",billId:r.bill_id||null,createdAt:r.created_at,updatedAt:r.updated_at});
-  const billOut = r => ({id:r.id,name:r.name,amount:major(r.amount_minor),dueDay:Number(r.due_day)||1,categoryId:r.category_id||null,accountId:r.account_id||null,active:!!r.active});
+  const billOut = r => ({id:r.id,name:r.name,amount:major(r.amount_minor),dueDay:Number(r.due_day)||1,categoryId:r.category_id||null,accountId:r.account_id||null,active:Number(r.active)!==0});
   const goalOut = r => ({id:r.id,name:r.name,emoji:r.emoji||"",target:major(r.target_minor),saved:major(r.saved_minor),categoryId:r.category_id||null});
 
   async function state() {
@@ -134,7 +134,7 @@ const Api = (() => {
     const tableMap={accounts:"accounts",transactions:"transactions",bills:"bills",goals:"goals"};
     const table=tableMap[key];
     if(table && id){
-      const map={accounts:{name:"name",type:"type",institution:"institution",last4:"last4",opening:"opening_minor",color:"color"},transactions:{type:"type",amount:"amount_minor",accountId:"account_id",toAccountId:"to_account_id",categoryId:"category_id",date:"date",note:"note"},bills:{name:"name",amount:"amount_minor",dueDay:"due_day",categoryId:"category_id",accountId:"account_id",active:"active"},goals:{name:"name",emoji:"emoji",target:"target_minor",saved:"saved_minor",categoryId:"category_id"}};
+      const map={accounts:{name:"name",type:"type",institution:"institution",last4:"last4",opening:"opening_minor",color:"color"},transactions:{type:"type",amount:"amount_minor",accountId:"account_id",toAccountId:"to_account_id",categoryId:"category_id",date:"date",note:"note",billId:"bill_id"},bills:{name:"name",amount:"amount_minor",dueDay:"due_day",categoryId:"category_id",accountId:"account_id",active:"active"},goals:{name:"name",emoji:"emoji",target:"target_minor",saved:"saved_minor",categoryId:"category_id"}};
       if(method==="DELETE"){const {error}=await client().from(table).update({deleted_at:new Date().toISOString()}).eq("user_id",uid).eq("id",id);if(error)fail(error);return {data:{ok:true},rev:await rev()};}
       if(method==="PATCH"||method==="PUT"){
         const patch={};for(const [k,v] of Object.entries(body||{})){const col=map[table][k];if(col)patch[col]=["opening","amount","target","saved"].includes(k)?minor(v):(k==="active"?(v?1:0):v);}
