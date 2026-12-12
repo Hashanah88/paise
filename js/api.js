@@ -13,17 +13,19 @@ const Api = (() => {
   };
   const fail = (error) => {
     const e = new Error(error && error.message ? error.message : "The request could not be completed.");
-    e.status = error && error.code === "42501" ? 403 : 400;
+    const network = !error || /fetch|network|timeout|offline/i.test(String(error.message || error.name || ""));
+    e.status = network ? 0 : error && error.code === "42501" ? 403 : 400;
+    e.offline = network;
     e.details = error;
     throw e;
   };
   const minor = (n) => Math.round((Number(n) || 0) * 100);
   const major = (n) => Number(n || 0) / 100;
   const userId = async () => {
-    const { data, error } = await client().auth.getUser();
+    const { data, error } = await client().auth.getSession();
     if (error) fail(error);
-    if (!data.user) throw Object.assign(new Error("Please sign in to sync your data."), { status: 401 });
-    return data.user.id;
+    if (!data.session || !data.session.user) throw Object.assign(new Error("Please sign in to sync your data."), { status: 401 });
+    return data.session.user.id;
   };
   const one = async (table, query) => {
     const { data, error } = await query;
@@ -66,7 +68,9 @@ const Api = (() => {
   }
   async function request(method,path,body) {
     const url=new URL(path,location.href), parts=url.pathname.replace(/^\/?api\/?/,"").split("/").filter(Boolean);
-    const key=parts[0], id=parts[1]?decodeURIComponent(parts[1]):null, uid=await userId();
+    const key=parts[0]==="auth" ? "auth/"+(parts[1]||"") : parts[0];
+    const id=parts[0]==="auth" ? (parts[2]?decodeURIComponent(parts[2]):null) : (parts[1]?decodeURIComponent(parts[1]):null);
+    const uid=await userId();
     const rev=()=>profileRev(uid);
     if(method==="GET" && key==="auth/me") return {data:{user:(await client().auth.getUser()).data.user},rev:await rev()};
     if(method==="POST" && key==="auth/logout"){const {error}=await client().auth.signOut();if(error)fail(error);return {data:{ok:true},rev:0};}
