@@ -101,6 +101,12 @@ const Api = (() => {
       const r=await one("accounts",client().from("accounts").insert({user_id:uid,id:body.id,name:body.name,type:body.type,institution:body.institution||"",last4:body.last4||"",opening_minor:minor(body.opening),color:body.color||""}).select().single());return {data:{account:accountOut(r),rev:r.rev},rev:await rev()};
     }
     if(method==="POST" && key==="transactions"){
+      // Offline retries may repeat a request after the server committed it but
+      // before the browser received the response. Resolve by clientId first.
+      if(body.clientId){
+        const prior=await one("transactions",client().from("transactions").select("*").eq("user_id",uid).eq("client_id",body.clientId).maybeSingle());
+        if(prior)return {data:{transaction:txOut(prior),rev:prior.rev,duplicate:true},rev:await rev()};
+      }
       const r=await one("transactions",client().from("transactions").insert({user_id:uid,id:body.id,type:body.type,amount_minor:minor(body.amount),account_id:body.accountId,to_account_id:body.toAccountId||null,category_id:body.categoryId||null,date:body.date,note:body.note||"",bill_id:body.billId||null,client_id:body.clientId||null}).select().single());return {data:{transaction:txOut(r),rev:r.rev},rev:await rev()};
     }
     if(method==="POST" && key==="bills"){
@@ -131,7 +137,7 @@ const Api = (() => {
       const map={accounts:{name:"name",type:"type",institution:"institution",last4:"last4",opening:"opening_minor",color:"color"},transactions:{type:"type",amount:"amount_minor",accountId:"account_id",toAccountId:"to_account_id",categoryId:"category_id",date:"date",note:"note"},bills:{name:"name",amount:"amount_minor",dueDay:"due_day",categoryId:"category_id",accountId:"account_id",active:"active"},goals:{name:"name",emoji:"emoji",target:"target_minor",saved:"saved_minor",categoryId:"category_id"}};
       if(method==="DELETE"){const {error}=await client().from(table).update({deleted_at:new Date().toISOString()}).eq("user_id",uid).eq("id",id);if(error)fail(error);return {data:{ok:true},rev:await rev()};}
       if(method==="PATCH"||method==="PUT"){
-        const patch={};for(const [k,v] of Object.entries(body||{})){const col=map[table][k];if(col)patch[col]=["opening","amount","target","saved"].includes(k)?minor(v):v;}
+        const patch={};for(const [k,v] of Object.entries(body||{})){const col=map[table][k];if(col)patch[col]=["opening","amount","target","saved"].includes(k)?minor(v):(k==="active"?(v?1:0):v);}
         const r=await one(table,client().from(table).update(patch).eq("user_id",uid).eq("id",id).select().single());
         const out=table==="accounts"?accountOut:r=>r;
         return {data:{[key.slice(0,-1)]:table==="accounts"?accountOut(r):table==="transactions"?txOut(r):table==="bills"?billOut(r):goalOut(r),rev:r.rev},rev:await rev()};
