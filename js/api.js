@@ -73,6 +73,17 @@ const Api = (() => {
     const uid=await userId();
     const rev=()=>profileRev(uid);
     if(method==="GET" && key==="auth/me") return {data:{user:(await client().auth.getUser()).data.user},rev:await rev()};
+    if(method==="POST" && key==="auth/password"){
+      const {data:current,error:currentError}=await client().auth.getUser();
+      if(currentError)fail(currentError);
+      const email=current.user&&current.user.email;
+      if(!email)throw Object.assign(new Error("Could not verify the signed-in account."),{status:400});
+      const {error:verifyError}=await client().auth.signInWithPassword({email,password:String(body.currentPassword||"")});
+      if(verifyError)throw Object.assign(new Error("Your current password is incorrect."),{status:400});
+      const {data,error}=await client().auth.updateUser({password:String(body.newPassword||"")});
+      if(error)fail(error);
+      return {data:{user:data.user,ok:true},rev:await rev()};
+    }
     if(method==="POST" && key==="auth/logout"){const {error}=await client().auth.signOut();if(error)fail(error);return {data:{ok:true},rev:0};}
     if(method==="GET" && key==="state") return {data:await state(),rev:await rev()};
     if(method==="GET" && key==="sync"){
