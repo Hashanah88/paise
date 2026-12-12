@@ -157,24 +157,20 @@ const AuthGate = (() => {
     const stateRes = await Api.get("api/state");
     const server = stateRes.data;
 
-    // First sign-in: offer the local data that is already on this device.
+    // Import local-only records on the first cloud sign-in. Never discard
+    // local data if the upload fails; keep the gate visible and let the user retry.
     const local = Store.state;
-    const serverEmpty = !server.accounts.length && !server.transactions.length;
-    const localHasData = local.accounts.length || local.transactions.length;
+    const serverEmpty = !server.accounts.length && !server.transactions.length && !server.bills.length && !server.goals.length;
+    const localHasData = local.accounts.length || local.transactions.length || local.bills.length || local.goals.length;
 
     if (serverEmpty && localHasData) {
-      try {
-        const imported = await Api.post("api/import", { data: local });
-        Cloud.adopt(imported.data.state, imported.data.rev);
-      } catch (err) {
-        console.warn("Paisa: could not upload local data", err);
-        Cloud.adopt(server, server.rev);
-      }
+      const imported = await Api.post("api/import", { data: local });
+      Cloud.adopt(imported.data.state, imported.data.rev);
+      applyServerTheme(imported.data.state);
     } else {
       Cloud.adopt(server, server.rev);
+      applyServerTheme(server);
     }
-
-    applyServerTheme(server);
 
     mode = "cloud";
     hide();
