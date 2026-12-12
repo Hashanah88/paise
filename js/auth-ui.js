@@ -167,7 +167,13 @@ const AuthGate = (() => {
     ]);
     const serverEmpty =
       !server.accounts.length && !server.transactions.length && !server.bills.length && !server.goals.length &&
-      server.categories.every((c) => defaultCategories.has(c.id) && c.budget == null);
+      server.categories.every((c) => defaultCategories.has(c.id) && c.budget == null) &&
+      !server.onboarded &&
+      !(server.profile && (server.profile.name || server.profile.income ||
+        server.profile.payDay !== 1 || server.profile.currency !== "INR" || server.profile.locale !== "en-IN" ||
+        server.profile.split.needs !== 50 || server.profile.split.wants !== 30 || server.profile.split.savings !== 20)) &&
+      !(server.rules && (server.rules.waitHours !== 24 || server.rules.bigPurchase !== 3000 || server.rules.treat !== 300)) &&
+      server.theme !== "dark";
     const localHasData =
       local.accounts.length || local.transactions.length || local.bills.length || local.goals.length ||
       local.onboarded || !!(local.profile && (local.profile.name || local.profile.income ||
