@@ -123,7 +123,15 @@ const AuthGate = (() => {
     showError("");
 
     try {
-      await Api.post(isSignup ? "api/auth/signup" : "api/auth/login", { email, password, name });
+      if (isSignup) {
+        const result = await Api.authSignUp({ email, password, name });
+        if (!result.session) {
+          showError("Account created. Please check your email and confirm your address, then sign in here.");
+          return;
+        }
+      } else {
+        await Api.authSignIn({ email, password });
+      }
       await enterCloud();
     } catch (err) {
       showError(err && err.message ? err.message : "Could not sign in. Try again.");
@@ -224,14 +232,7 @@ const AuthGate = (() => {
       resolveReady = resolve;
 
       const proceed = async () => {
-        const reachable = await Api.available();
-        if (!reachable) {
-          // No server: either static hosting, or this device was signed in and
-          // is simply offline. Keep queueing in the second case.
-          if (hadCloudSession()) {
-            serverAvailable = true;
-            return bootOfflineCloud();
-          }
+        if (!window.PaisaSupabase) {
           serverAvailable = false;
           mode = "local";
           hide();
@@ -240,33 +241,33 @@ const AuthGate = (() => {
         }
 
         serverAvailable = true;
-
         try {
-          const me = await Api.get("api/auth/me");
-          if (me.data.user) {
-            currentUser = me.data.user;
-            const stateRes = await Api.get("api/state");
-            Cloud.adopt(stateRes.data, stateRes.data.rev);
-            applyServerTheme(stateRes.data);
-            mode = "cloud";
-            hide();
-            finish("cloud");
+          const { data, error } = await window.PaisaSupabase.auth.getSession();
+          if (error) throw error;
+          if (data && data.session) {
+            try {
+              await enterCloud();
+            } catch (err) {
+              // A persisted Supabase session remains usable offline; queued
+              // edits will sync when connectivity returns.
+              if (hadCloudSession() || (err && (err.offline || !err.status))) {
+                currentUser = data.session.user;
+                return bootOfflineCloud();
+              }
+              show();
+              render("signin");
+              showError(err.message || "Could not load your cloud data.");
+            }
             return;
           }
+          show();
+          render("signin");
         } catch (err) {
-          // A network failure with a stored session means we are offline, not
-          // signed out. 401 is the normal "no session" path.
-          if ((err && err.offline) || !(err && err.status)) {
-            if (hadCloudSession()) return bootOfflineCloud();
-            mode = "local";
-            hide();
-            finish("local");
-            return;
-          }
+          console.warn("Paisa: Supabase session check failed", err);
+          mode = "local";
+          hide();
+          finish("local");
         }
-
-        show();
-        render("signin");
       };
 
       proceed();
