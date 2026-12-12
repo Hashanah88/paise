@@ -160,8 +160,21 @@ const AuthGate = (() => {
     // Import local-only records on the first cloud sign-in. Never discard
     // local data if the upload fails; keep the gate visible and let the user retry.
     const local = Store.state;
-    const serverEmpty = !server.accounts.length && !server.transactions.length && !server.bills.length && !server.goals.length;
-    const localHasData = local.accounts.length || local.transactions.length || local.bills.length || local.goals.length;
+    const defaultCategories = new Set([
+      "rent","groceries","utilities","transport","health","insurance","education","loans",
+      "dining","shopping","entertainment","subscriptions","travel","personal","gifts",
+      "fitness","emergency","invest","retirement","salary","freelance","interest","other-income"
+    ]);
+    const serverEmpty =
+      !server.accounts.length && !server.transactions.length && !server.bills.length && !server.goals.length &&
+      server.categories.every((c) => defaultCategories.has(c.id) && c.budget == null);
+    const localHasData =
+      local.accounts.length || local.transactions.length || local.bills.length || local.goals.length ||
+      local.onboarded || !!(local.profile && (local.profile.name || local.profile.income ||
+        local.profile.payDay !== 1 || local.profile.currency !== "INR" || local.profile.locale !== "en-IN" ||
+        local.profile.split.needs !== 50 || local.profile.split.wants !== 30 || local.profile.split.savings !== 20)) ||
+      !!(local.rules && (local.rules.waitHours !== 24 || local.rules.bigPurchase !== 3000 || local.rules.treat !== 300)) ||
+      local.categories.some((c) => c.budget != null || !defaultCategories.has(c.id));
 
     if (serverEmpty && localHasData) {
       const imported = await Api.post("api/import", { data: local });
