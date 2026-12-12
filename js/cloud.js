@@ -147,7 +147,7 @@ const Cloud = (() => {
       update: (t) => ({
         method: "PATCH",
         path: "api/transactions/" + encodeURIComponent(t.id),
-        body: { type: t.type, amount: t.amount, accountId: t.accountId, toAccountId: t.toAccountId, categoryId: t.categoryId, date: t.date, note: t.note },
+        body: { type: t.type, amount: t.amount, accountId: t.accountId, toAccountId: t.toAccountId, categoryId: t.categoryId, date: t.date, note: t.note, billId: t.billId || null },
       }),
       remove: (t) => ({ method: "DELETE", path: "api/transactions/" + encodeURIComponent(t.id) }),
     });
