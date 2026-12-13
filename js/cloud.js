@@ -411,10 +411,9 @@ const Cloud = (() => {
     if (timer) clearInterval(timer);
     timer = null;
     window.removeEventListener("store:change", onLocalChange);
-    try {
-      localStorage.removeItem(QUEUE_KEY);
-      localStorage.removeItem(REV_KEY);
-    } catch (e) {}
+    // Keep this user's pending queue and revision on sign-out. The next
+    // session for the same account can safely resume it; another account uses
+    // a different pair of storage keys.
     queue = [];
     baseline = null;
     setStatus("local");
