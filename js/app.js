@@ -837,7 +837,7 @@
         if (typeof AuthGate === "undefined") break;
         UI.confirm({
           title: "Sign out of this device?",
-          message: "Your data stays on the server. This device is cleared, so anything that has not synced yet will be lost.",
+          message: "Your data stays on the server. Pending changes are kept on this device and will resume syncing when you sign back into the same account.",
           confirmLabel: "Sign out",
           danger: true,
           onConfirm: () => AuthGate.signOut(),
