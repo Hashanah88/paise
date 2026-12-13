@@ -221,7 +221,6 @@ const Cloud = (() => {
     setStatus("syncing");
 
     let failed = false;
-    let rejected = false;
 
     const send = (op) => {
       switch (op.method) {
@@ -262,7 +261,6 @@ const Cloud = (() => {
 
     baseline = snapshot(Store.state);
     setStatus("synced");
-    if (rejected && !queue.length) await fullResync();
   }
 
   /** Replace local state with the server's copy after an inconsistency. */
@@ -378,11 +376,14 @@ const Cloud = (() => {
     // user's pending operations under the new session.
     let user;
     try {
-      const me = await Api.get("api/auth/me");
-      user = me && me.data && me.data.user;
+      // Supabase restores the cached session locally, so this remains usable
+      // when the device starts offline.
+      const { data, error } = await window.PaisaSupabase.auth.getSession();
+      if (error) throw error;
+      user = data && data.session && data.session.user;
       if (!user || !user.id) throw new Error("Could not identify the signed-in account.");
     } catch (err) {
-      setStatus(err && err.offline ? "offline" : "error");
+      setStatus(err && /fetch|network|offline/i.test(String(err && err.message || "")) ? "offline" : "error");
       return;
     }
     QUEUE_KEY = "paisa.queue.v1." + user.id;
