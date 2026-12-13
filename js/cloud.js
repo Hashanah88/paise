@@ -6,8 +6,8 @@
    ========================================================================== */
 
 const Cloud = (() => {
-  const QUEUE_KEY = "paisa.queue.v1";
-  const REV_KEY = "paisa.rev.v1";
+  let QUEUE_KEY = null;
+  let REV_KEY = null;
   const PULL_EVERY = 45_000;
 
   let active = false;
@@ -247,17 +247,12 @@ const Cloud = (() => {
           setStatus("offline");
           break;
         }
-        if (err && err.status >= 400 && err.status < 500) {
-          // Permanently rejected (validation/ownership): drop it so the queue
-          // cannot poison every future sync, then reconcile with the server.
-          console.warn("Paisa sync: dropping rejected change", op.path, err.message);
-          queue.shift();
-          persistQueue();
-          rejected = true;
-          continue;
-        }
+        // Never discard a queued change automatically. Authentication,
+        // validation, permission, and server errors need attention; retaining
+        // the operation prevents silent loss of the user's data.
+        console.warn("Paisa sync: keeping rejected change in queue", op.path, err && err.message);
         failed = true;
-        setStatus("offline");
+        setStatus(err && err.status === 401 ? "auth" : (err && err.offline ? "offline" : "error"));
         break;
       }
     }
@@ -375,10 +370,24 @@ const Cloud = (() => {
     }
   }
 
-  function start({ onStatus } = {}) {
+  async function start({ onStatus } = {}) {
     if (active) return;
-    active = true;
     statusHandler = onStatus || null;
+    // Keep each account's offline queue and revision separate. A different
+    // user signing in on the same browser must never upload the previous
+    // user's pending operations under the new session.
+    let user;
+    try {
+      const me = await Api.get("api/auth/me");
+      user = me && me.data && me.data.user;
+      if (!user || !user.id) throw new Error("Could not identify the signed-in account.");
+    } catch (err) {
+      setStatus(err && err.offline ? "offline" : "error");
+      return;
+    }
+    QUEUE_KEY = "paisa.queue.v1." + user.id;
+    REV_KEY = "paisa.rev.v1." + user.id;
+    active = true;
     rev = Number(loadJson(REV_KEY, 0)) || 0;
     queue = loadJson(QUEUE_KEY, []);
     baseline = snapshot(Store.state);
