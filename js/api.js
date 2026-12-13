@@ -97,24 +97,16 @@ const Api = (() => {
       return {data:{since,rev:Number(p.rev)||1,full:since===0,profileChanged:changed,profile:changed?s.profile:null,rules:changed?s.rules:null,onboarded:changed?s.onboarded:null,theme:s.theme,accounts:A.changed,categories:C.changed,transactions:T.changed,bills:B.changed,goals:G.changed,deleted:{accounts:A.deleted,categories:C.deleted,transactions:T.deleted,bills:B.deleted,goals:G.deleted}},rev:Number(p.rev)||1};
     }
     if(method==="POST" && key==="import"){
-      const d=body.data||{}, p=d.profile||{}, rules=d.rules||{};
-      await one("profiles",client().from("profiles").update({name:p.name||""}).eq("id",uid).select().single());
-      await writeSettings(uid,{income_minor:minor(p.income),pay_day:Number(p.payDay)||1,split_needs:Number((p.split||{}).needs)||50,split_wants:Number((p.split||{}).wants)||30,split_savings:Number((p.split||{}).savings)||20,currency:p.currency||"INR",locale:p.locale||"en-IN",theme:d.theme||"light",onboarded:d.onboarded?1:0,wait_hours:Number(rules.waitHours)||24,big_purchase_minor:minor(rules.bigPurchase),treat_minor:minor(rules.treat)});
-      // Import/restore is a replacement, not a merge: remove stale cloud rows
-      // first so deleted local records cannot reappear after a later sync.
-      const replace=async(table,list,map)=>{
-        const {error:deleteError}=await client().from(table).delete().eq("user_id",uid);
-        if(deleteError)fail(deleteError);
-        if(!list||!list.length)return;
-        const {error}=await client().from(table).upsert(list.map(map),{onConflict:"user_id,id"});
-        if(error)fail(error);
+      const d=body.data||{};
+      const payload={
+        ...d,
+        categories:(d.categories||[]).map(r=>({...r,group_name:r.group})),
+        transactions:(d.transactions||[]).map(r=>({...r,client_id:r.id}))
       };
-      await replace("accounts",d.accounts,r=>({user_id:uid,id:r.id,name:r.name,type:r.type,institution:r.institution||"",last4:r.last4||"",opening_minor:minor(r.opening),color:r.color||""}));
-      await replace("categories",d.categories,r=>({user_id:uid,id:r.id,name:r.name,group_name:r.group,icon:r.icon||"",weight:Number(r.weight)||0,budget_minor:r.budget==null?null:minor(r.budget)}));
-      await replace("transactions",d.transactions,r=>({user_id:uid,id:r.id,type:r.type,amount_minor:minor(r.amount),account_id:r.accountId,to_account_id:r.toAccountId||null,category_id:r.categoryId||null,date:r.date,note:r.note||"",bill_id:r.billId||null,client_id:r.id}));
-      await replace("bills",d.bills,r=>({user_id:uid,id:r.id,name:r.name,amount_minor:minor(r.amount),due_day:r.dueDay||1,category_id:r.categoryId||null,account_id:r.accountId||null,active:r.active===false?0:1}));
-      await replace("goals",d.goals,r=>({user_id:uid,id:r.id,name:r.name,emoji:r.emoji||"",target_minor:minor(r.target),saved_minor:minor(r.saved),category_id:r.categoryId||null}));
-      const fresh=await state();return {data:{state:fresh,rev:fresh.rev},rev:fresh.rev};
+      const {error}=await client().rpc("paisa_import_state",{payload});
+      if(error)fail(error);
+      const fresh=await state();
+      return {data:{state:fresh,rev:fresh.rev},rev:fresh.rev};
     }
     if(method==="POST" && key==="accounts"){
       const r=await one("accounts",client().from("accounts").insert({user_id:uid,id:body.id,name:body.name,type:body.type,institution:body.institution||"",last4:body.last4||"",opening_minor:minor(body.opening),color:body.color||""}).select().single());return {data:{account:accountOut(r),rev:r.rev},rev:await rev()};
@@ -144,7 +136,11 @@ const Api = (() => {
       await writeSettings(uid,{wait_hours:body.waitHours,big_purchase_minor:minor(body.bigPurchase),treat_minor:minor(body.treat)});return {data:{ok:true},rev:await rev()};
     }
     if((method==="PUT"||method==="PATCH") && key==="settings"){
-      await writeSettings(uid,{onboarded:body.onboarded?1:0,theme:body.theme||"light"});return {data:{ok:true},rev:await rev()};
+      const patch={};
+      if(Object.prototype.hasOwnProperty.call(body,"onboarded")) patch.onboarded=body.onboarded?1:0;
+      if(Object.prototype.hasOwnProperty.call(body,"theme")) patch.theme=body.theme;
+      if(Object.keys(patch).length) await writeSettings(uid,patch);
+      return {data:{ok:true},rev:await rev()};
     }
     if((method==="PUT"||method==="PATCH") && key==="budgets"){
       for(const [catId,value] of Object.entries(body.budgets||{})){const {error}=await client().from("categories").update({budget_minor:value==null?null:minor(value)}).eq("user_id",uid).eq("id",catId);if(error)fail(error);}
