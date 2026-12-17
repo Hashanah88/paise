@@ -137,6 +137,7 @@ const Store = (() => {
       onboarded: false,
       profile: {
         name: "",
+        upiId: "",
         income: 0,
         payDay: 1,
         split: { needs: 50, wants: 30, savings: 20 },
@@ -244,6 +245,36 @@ const Store = (() => {
   function pct(n, digits = 0) {
     if (!isFinite(n)) return "0%";
     return Number(n).toFixed(digits) + "%";
+  }
+
+  /* ---------- UPI ---------- */
+
+  const UPI_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}@[A-Za-z][A-Za-z0-9.-]{1,63}$/;
+
+  function normalizeUpiId(value) {
+    return String(value == null ? "" : value).trim();
+  }
+
+  function validUpiId(value) {
+    return UPI_RE.test(normalizeUpiId(value));
+  }
+
+  /** Build a upi://pay link. Never stores bank secrets; the UPI app handles payment. */
+  function upiPayLink({ upiId, name, amount, note }) {
+    const params = [
+      ["pa", normalizeUpiId(upiId)],
+      ["pn", String(name || "").trim()],
+      ["am", amount ? Number(amount).toFixed(2) : ""],
+      ["cu", state.profile.currency || "INR"],
+      ["tn", String(note || "").trim()],
+    ];
+    return (
+      "upi://pay?" +
+      params
+        .filter(([, v]) => v !== "")
+        .map(([k, v]) => k + "=" + encodeURIComponent(v))
+        .join("&")
+    );
   }
 
   /* ---------- lookups ---------- */
@@ -846,6 +877,10 @@ const Store = (() => {
     addTransaction,
     updateTransaction,
     deleteTransaction,
+    // UPI
+    normalizeUpiId,
+    validUpiId,
+    upiPayLink,
     // theme
     getTheme,
     setTheme,

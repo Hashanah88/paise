@@ -52,7 +52,7 @@ const Api = (() => {
     ]);
     return {
       version:2,rev,onboarded:!!s.onboarded,theme:s.theme,
-      profile:{name:p.name||"",income:major(s.income_minor),payDay:s.pay_day,split:{needs:s.split_needs,wants:s.split_wants,savings:s.split_savings},currency:s.currency,locale:s.locale},
+      profile:{name:p.name||"",upiId:p.upi_id||"",income:major(s.income_minor),payDay:s.pay_day,split:{needs:s.split_needs,wants:s.split_wants,savings:s.split_savings},currency:s.currency,locale:s.locale},
       rules:{waitHours:s.wait_hours,bigPurchase:major(s.big_purchase_minor),treat:major(s.treat_minor)},
       accounts:a.map(accountOut),categories:c.map(categoryOut),transactions:t.map(txOut),bills:b.map(billOut),goals:g.map(goalOut)
     };
@@ -93,7 +93,7 @@ const Api = (() => {
       const [aa,cc,tt,bb,gg]=await Promise.all(["accounts","categories","transactions","bills","goals"].map(pull));
       const split=(list,map)=>({changed:list.filter(x=>!x.deleted_at).map(map),deleted:list.filter(x=>x.deleted_at).map(x=>x.id)});
       const A=split(aa,accountOut),C=split(cc,categoryOut),T=split(tt,txOut),B=split(bb,billOut),G=split(gg,goalOut);
-      const changed=Number(settings.rev)>since;
+      const changed=Number(settings.rev)>since||Number(p.rev)>since;
       return {data:{since,rev:Number(p.rev)||1,full:since===0,profileChanged:changed,profile:changed?s.profile:null,rules:changed?s.rules:null,onboarded:changed?s.onboarded:null,theme:s.theme,accounts:A.changed,categories:C.changed,transactions:T.changed,bills:B.changed,goals:G.changed,deleted:{accounts:A.deleted,categories:C.deleted,transactions:T.deleted,bills:B.deleted,goals:G.deleted}},rev:Number(p.rev)||1};
     }
     if(method==="POST" && key==="import"){
@@ -128,7 +128,7 @@ const Api = (() => {
     }
     if(method==="PATCH" && key==="profile"){
       const s=await state(),p={...s.profile,...body,split:{...s.profile.split,...(body.split||{})}};
-      await one("profiles",client().from("profiles").update({name:p.name||""}).eq("id",uid).select().single());
+      await one("profiles",client().from("profiles").update({name:p.name||"",upi_id:Store.validUpiId(p.upiId||"")?Store.normalizeUpiId(p.upiId):null}).eq("id",uid).select().single());
       await writeSettings(uid,{income_minor:minor(p.income),pay_day:p.payDay||1,split_needs:p.split.needs,split_wants:p.split.wants,split_savings:p.split.savings,currency:p.currency||"INR",locale:p.locale||"en-IN"});
       return {data:{ok:true},rev:await rev()};
     }

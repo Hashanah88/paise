@@ -333,7 +333,8 @@ Views.accounts = function accounts() {
     ${sectionHead(
       "Accounts",
       "Every place your money lives, in one view. Balances update as you record entries.",
-      `<button class="btn btn-sm" data-action="transfer-new">${UI.icon("transfer")} Move money</button>
+      `<button class="btn btn-sm" data-action="upi-pay">${UI.icon("arrow")} Pay</button>
+       <button class="btn btn-sm" data-action="transfer-new">${UI.icon("transfer")} Move money</button>
        <button class="btn btn-primary btn-sm" data-action="acct-new">${UI.icon("plus")} Add account</button>`
     )}
 
@@ -362,6 +363,36 @@ Views.accounts = function accounts() {
             action: "acct-new",
           })
     }
+
+    <section class="card card-pad" id="linkAccountCard">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Link a bank account</div>
+          <div class="card-sub">Add a bank account by hand. It saves to your account and syncs across devices. We never ask for bank passwords.</div>
+        </div>
+        <span class="chip soft">${UI.icon("bank")} Link account</span>
+      </div>
+      <form data-form="link-account" class="stack-sm" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="linkBankName">Bank name</label>
+            <input class="input" id="linkBankName" name="bankName" type="text" maxlength="80" placeholder="e.g. HDFC Bank" required/>
+          </div>
+          <div class="field">
+            <label for="linkLast4">Last 4 digits of account number</label>
+            <input class="input" id="linkLast4" name="last4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4821" required/>
+          </div>
+          <div class="field">
+            <label for="linkBalance">Current balance</label>
+            <div class="input-group">
+              <span class="prefix">${esc(Store.currencySymbol())}</span>
+              <input class="input" id="linkBalance" name="balance" type="number" step="0.01" inputmode="decimal" placeholder="0" required/>
+            </div>
+          </div>
+        </div>
+        <div class="form-actions"><button class="btn btn-primary btn-sm" type="submit">${UI.icon("plus")} Link account</button></div>
+      </form>
+    </section>
 
     <section class="card card-pad">
       <div class="card-head"><div><div class="card-title">How balances work</div><div class="card-sub">A quick note so nothing feels mysterious</div></div></div>

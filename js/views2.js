@@ -458,6 +458,9 @@ Views.settings = function settings() {
         <div class="card-head"><div><div class="card-title">Your details</div><div class="card-sub">Used for greetings and currency formatting</div></div></div>
         <form data-form="profile" class="stack-sm" novalidate>
           <div class="field"><label for="setName">Name</label><input class="input" id="setName" name="name" value="${esc(p.name)}" placeholder="Your name" autocomplete="given-name"/></div>
+          <div class="field"><label for="setUpiId">UPI ID</label><input class="input" id="setUpiId" name="upiId" value="${esc(p.upiId || "")}" placeholder="name@bank" autocomplete="off" spellcheck="false"/>
+            <span class="hint">Used by the Pay button to open your UPI app. Format: name@bank. Nothing is sent to your bank by Paisa.</span>
+          </div>
           <div class="form-grid">
             <div class="field"><label for="setCurrency">Currency</label>
               <select class="select" id="setCurrency" name="currency">

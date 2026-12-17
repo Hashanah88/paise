@@ -459,6 +459,41 @@
     });
   }
 
+  function openUpiPay() {
+    const upiId = Store.normalizeUpiId(Store.state.profile.upiId);
+    if (!Store.validUpiId(upiId)) {
+      UI.toast("Add a valid UPI ID in Settings first.");
+      navigate("settings");
+      return;
+    }
+    UI.formModal({
+      title: "Pay with UPI",
+      subtitle: `Opens your UPI app to pay ${upiId}. Paisa does not move money itself.`,
+      values: { amount: "", note: "" },
+      fields: [
+        { name: "amount", label: "Amount", type: "number", min: 1, step: "0.01", prefix: Store.currencySymbol(), required: true, span: 2 },
+        { name: "note", label: "Note (optional)", type: "text", placeholder: "What is this for?", span: 2 },
+      ],
+      submitLabel: "Open UPI app",
+      onSubmit(vals) {
+        const amount = Number(vals.amount) || 0;
+        if (amount <= 0) {
+          UI.toast("Enter an amount.");
+          return false;
+        }
+        const link = Store.upiPayLink({
+          upiId,
+          name: Store.state.profile.name || "Paisa",
+          amount,
+          note: (vals.note || "").trim(),
+        });
+        window.location.href = link;
+        UI.toast("Opening your UPI app…");
+        return true;
+      },
+    });
+  }
+
   function openMoreSheet() {
     const items = [
       { view: "plan", icon: "target", label: "Plan & budgets" },
@@ -627,6 +662,9 @@
         break;
       case "acct-new":
         openAccountForm();
+        break;
+      case "upi-pay":
+        openUpiPay();
         break;
       case "acct-edit": {
         const a = Store.state.accounts.find((x) => x.id === el.dataset.id);
@@ -879,7 +917,13 @@
     }
 
     if (kind === "profile") {
+      const upiId = Store.normalizeUpiId(fd.get("upiId"));
+      if (upiId && !Store.validUpiId(upiId)) {
+        UI.toast("Enter a valid UPI ID like name@bank.");
+        return;
+      }
       Store.state.profile.name = (fd.get("name") || "").trim();
+      Store.state.profile.upiId = upiId;
       Store.state.profile.payDay = Math.min(28, Math.max(1, Number(fd.get("payDay")) || 1));
       const cur = Store.CURRENCIES.find((c) => c.code === fd.get("currency")) || Store.CURRENCIES[0];
       if (Store.state.profile.currency !== cur.code) {
@@ -888,6 +932,38 @@
       }
       Store.commit();
       UI.toast("Details saved");
+      render();
+      return;
+    }
+
+    if (kind === "link-account") {
+      const bankName = (fd.get("bankName") || "").trim();
+      const last4 = (fd.get("last4") || "").trim();
+      const rawBalance = String(fd.get("balance") == null ? "" : fd.get("balance")).trim();
+      if (!bankName) {
+        UI.toast("Enter the bank name.");
+        return;
+      }
+      if (!/^\d{4}$/.test(last4)) {
+        UI.toast("Enter the last 4 digits of the account number.");
+        return;
+      }
+      const balance = Number(rawBalance);
+      if (rawBalance === "" || !isFinite(balance)) {
+        UI.toast("Enter the account balance.");
+        return;
+      }
+      Store.state.accounts.push({
+        id: Store.uid("acc"),
+        name: bankName,
+        type: "bank",
+        institution: bankName,
+        last4,
+        opening: Store.round2(balance),
+        color: Store.accountType("bank").color,
+      });
+      Store.commit();
+      UI.toast("Bank account linked");
       render();
       return;
     }

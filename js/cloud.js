@@ -168,6 +168,7 @@ const Cloud = (() => {
     const bp = base.profile || {};
     if (
       p.name !== bp.name ||
+      (p.upiId || "") !== (bp.upiId || "") ||
       p.income !== bp.income ||
       p.payDay !== bp.payDay ||
       p.currency !== bp.currency ||
@@ -177,7 +178,7 @@ const Cloud = (() => {
       ops.push({
         method: "PATCH",
         path: "api/profile",
-        body: { name: p.name, income: p.income, payDay: p.payDay, split: p.split, currency: p.currency, locale: p.locale },
+        body: { name: p.name, upiId: p.upiId || "", income: p.income, payDay: p.payDay, split: p.split, currency: p.currency, locale: p.locale },
       });
     }
 
