@@ -123,7 +123,15 @@ const AuthGate = (() => {
     showError("");
 
     try {
-      await Api.post(isSignup ? "api/auth/signup" : "api/auth/login", { email, password, name });
+      if (isSignup) {
+        const result = await Api.authSignUp({ email, password, name });
+        if (!result.session) {
+          showError("Account created. Please check your email and confirm your address, then sign in here.");
+          return;
+        }
+      } else {
+        await Api.authSignIn({ email, password });
+      }
       await enterCloud();
     } catch (err) {
       showError(err && err.message ? err.message : "Could not sign in. Try again.");
@@ -149,24 +157,39 @@ const AuthGate = (() => {
     const stateRes = await Api.get("api/state");
     const server = stateRes.data;
 
-    // First sign-in: offer the local data that is already on this device.
+    // Import local-only records on the first cloud sign-in. Never discard
+    // local data if the upload fails; keep the gate visible and let the user retry.
     const local = Store.state;
-    const serverEmpty = !server.accounts.length && !server.transactions.length;
-    const localHasData = local.accounts.length || local.transactions.length;
+    const defaultCategories = new Set([
+      "rent","groceries","utilities","transport","health","insurance","education","loans",
+      "dining","shopping","entertainment","subscriptions","travel","personal","gifts",
+      "fitness","emergency","invest","retirement","salary","freelance","interest","other-income"
+    ]);
+    const serverEmpty =
+      !server.accounts.length && !server.transactions.length && !server.bills.length && !server.goals.length &&
+      server.categories.every((c) => defaultCategories.has(c.id) && c.budget == null) &&
+      !server.onboarded &&
+      !(server.profile && (server.profile.income ||
+        server.profile.payDay !== 1 || server.profile.currency !== "INR" || server.profile.locale !== "en-IN" ||
+        server.profile.split.needs !== 50 || server.profile.split.wants !== 30 || server.profile.split.savings !== 20)) &&
+      !(server.rules && (server.rules.waitHours !== 24 || server.rules.bigPurchase !== 3000 || server.rules.treat !== 300)) &&
+      server.theme !== "dark";
+    const localHasData =
+      local.accounts.length || local.transactions.length || local.bills.length || local.goals.length ||
+      local.onboarded || !!(local.profile && (local.profile.name || local.profile.income ||
+        local.profile.payDay !== 1 || local.profile.currency !== "INR" || local.profile.locale !== "en-IN" ||
+        local.profile.split.needs !== 50 || local.profile.split.wants !== 30 || local.profile.split.savings !== 20)) ||
+      !!(local.rules && (local.rules.waitHours !== 24 || local.rules.bigPurchase !== 3000 || local.rules.treat !== 300)) ||
+      local.categories.some((c) => c.budget != null || !defaultCategories.has(c.id));
 
     if (serverEmpty && localHasData) {
-      try {
-        const imported = await Api.post("api/import", { data: local });
-        Cloud.adopt(imported.data.state, imported.data.rev);
-      } catch (err) {
-        console.warn("Paisa: could not upload local data", err);
-        Cloud.adopt(server, server.rev);
-      }
+      const imported = await Api.post("api/import", { data: local });
+      Cloud.adopt(imported.data.state, imported.data.rev);
+      applyServerTheme(imported.data.state);
     } else {
       Cloud.adopt(server, server.rev);
+      applyServerTheme(server);
     }
-
-    applyServerTheme(server);
 
     mode = "cloud";
     hide();
@@ -224,14 +247,7 @@ const AuthGate = (() => {
       resolveReady = resolve;
 
       const proceed = async () => {
-        const reachable = await Api.available();
-        if (!reachable) {
-          // No server: either static hosting, or this device was signed in and
-          // is simply offline. Keep queueing in the second case.
-          if (hadCloudSession()) {
-            serverAvailable = true;
-            return bootOfflineCloud();
-          }
+        if (!window.PaisaSupabase) {
           serverAvailable = false;
           mode = "local";
           hide();
@@ -240,33 +256,33 @@ const AuthGate = (() => {
         }
 
         serverAvailable = true;
-
         try {
-          const me = await Api.get("api/auth/me");
-          if (me.data.user) {
-            currentUser = me.data.user;
-            const stateRes = await Api.get("api/state");
-            Cloud.adopt(stateRes.data, stateRes.data.rev);
-            applyServerTheme(stateRes.data);
-            mode = "cloud";
-            hide();
-            finish("cloud");
+          const { data, error } = await window.PaisaSupabase.auth.getSession();
+          if (error) throw error;
+          if (data && data.session) {
+            try {
+              await enterCloud();
+            } catch (err) {
+              // A persisted Supabase session remains usable offline; queued
+              // edits will sync when connectivity returns.
+              if (hadCloudSession() || (err && (err.offline || !err.status))) {
+                currentUser = data.session.user;
+                return bootOfflineCloud();
+              }
+              show();
+              render("signin");
+              showError(err.message || "Could not load your cloud data.");
+            }
             return;
           }
+          show();
+          render("signin");
         } catch (err) {
-          // A network failure with a stored session means we are offline, not
-          // signed out. 401 is the normal "no session" path.
-          if ((err && err.offline) || !(err && err.status)) {
-            if (hadCloudSession()) return bootOfflineCloud();
-            mode = "local";
-            hide();
-            finish("local");
-            return;
-          }
+          console.warn("Paisa: Supabase session check failed", err);
+          mode = "local";
+          hide();
+          finish("local");
         }
-
-        show();
-        render("signin");
       };
 
       proceed();

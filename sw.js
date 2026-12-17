@@ -1,8 +1,9 @@
 /* Paisa service worker — offline shell, cache-first for assets. */
-const CACHE = "paisa-v6";
+const CACHE = "paisa-v7";
 const ASSETS = [
   "./index.html",
   "./css/styles.css",
+  "./js/supabase.js",
   "./js/store.js",
   "./js/api.js",
   "./js/cloud.js",

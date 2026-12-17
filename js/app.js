@@ -70,7 +70,7 @@
     try {
       await Api.post("api/auth/password", { currentPassword: current, newPassword: next });
       close();
-      UI.toast("Password updated. Other devices were signed out.");
+      UI.toast("Password updated.");
     } catch (err) {
       show(err && err.message ? err.message : "Could not update your password. Try again.");
       btn.disabled = false;
@@ -837,7 +837,7 @@
         if (typeof AuthGate === "undefined") break;
         UI.confirm({
           title: "Sign out of this device?",
-          message: "Your data stays on the server. This device is cleared, so anything that has not synced yet will be lost.",
+          message: "Your data stays on the server. Pending changes are kept on this device and will resume syncing when you sign back into the same account.",
           confirmLabel: "Sign out",
           danger: true,
           onConfirm: () => AuthGate.signOut(),
